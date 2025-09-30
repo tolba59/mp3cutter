@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MP3 Cutter and Trimmer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        // Configure Tailwind CSS to use class-based dark mode
+        tailwind.config = {
+            darkMode: 'class'
+        }
+    </script>
+    <!-- WaveSurfer.js for waveform visualization -->
+    <script src="https://unpkg.com/wavesurfer.js@7"></script>
+    <script src="https://unpkg.com/wavesurfer.js@7/dist/plugins/regions.min.js"></script>
+    <!-- LameJS for client-side MP3 encoding -->
+    <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Simple spinner animation */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+     <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-300 flex flex-col items-center justify-center min-h-screen p-4 transition-colors duration-300">
+
+    <div class="w-full max-w-4xl bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-6 md:p-8 space-y-6">
+        <header class="text-center relative">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900 dark:text-white">MP3 Cutter & Trimmer</h1>
+            <p class="text-gray-500 mt-2 dark:text-gray-400">Upload or link an MP3, select a region, and download your cut.</p>
+            <button id="theme-toggle-btn" class="absolute top-0 right-0 p-2 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-gray-800 focus:ring-blue-500">
+                <svg id="theme-toggle-dark-icon" class="w-6 h-6 hidden" fill="currentColor" viewBox="0 0 20 20"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"></path></svg>
+                <svg id="theme-toggle-light-icon" class="w-6 h-6 hidden" fill="currentColor" viewBox="0 0 20 20"><path d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.707.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM10 16a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM3.05 4.536a1 1 0 011.414 0l.707.707a1 1 0 11-1.414 1.414l-.707-.707a1 1 0 010-1.414zM16.95 15.464a1 1 0 01-1.414 0l-.707-.707a1 1 0 111.414-1.414l.707.707a1 1 0 010 1.414zM1 10a1 1 0 011-1h1a1 1 0 110 2H2a1 1 0 01-1-1zM16 10a1 1 0 011-1h1a1 1 0 110 2h-1a1 1 0 01-1-1z"></path></svg>
+            </button>
+        </header>
+
+        <!-- Input Section -->
+        <div id="input-section">
+            <div class="border border-gray-200 dark:border-gray-700 rounded-lg p-4">
+                <nav class="flex space-x-4 border-b border-gray-200 dark:border-gray-700 mb-4">
+                    <button id="tab-upload" class="tab-button font-semibold py-2 px-4 border-b-2 border-blue-500 text-blue-600 dark:text-blue-400 dark:border-blue-500">Upload File</button>
+                    <button id="tab-url" class="tab-button font-semibold py-2 px-4 text-gray-500 dark:text-gray-400">From URL</button>
+                </nav>
+
+                <!-- File Upload Panel -->
+                <div id="panel-upload" class="panel">
+                    <label for="file-upload" class="relative cursor-pointer bg-gray-50 hover:bg-gray-100 dark:bg-gray-700 dark:hover:bg-gray-600 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-10 flex flex-col items-center justify-center text-center transition">
+                        <svg class="w-12 h-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-4-4V7a4 4 0 014-4h2a4 4 0 014 4v2m-6 4h12m-6 4l4-4m-4 4l-4-4"></path></svg>
+                        <p class="mt-2 text-sm text-gray-500 dark:text-gray-400"><span class="font-semibold">Click to upload</span> or drag and drop</p>
+                        <p class="text-xs text-gray-400 dark:text-gray-500">MP3 files only</p>
+                    </label>
+                    <input id="file-upload" type="file" class="hidden" accept=".mp3,audio/mpeg">
+                </div>
+
+                <!-- URL Input Panel -->
+                <div id="panel-url" class="panel hidden">
+                    <div class="flex flex-col sm:flex-row gap-3">
+                         <input id="url-input" type="url" placeholder="https://example.com/audio.mp3" class="flex-grow p-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none transition bg-white dark:bg-gray-700 text-gray-900 dark:text-white dark:placeholder-gray-400">
+                         <button id="load-url-btn" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-6 rounded-lg transition-transform transform hover:scale-105">Load Audio</button>
+                    </div>
+                     <p class="text-xs text-gray-400 dark:text-gray-500 mt-2">Note: Loading from URLs is subject to CORS policies of the remote server. Not all URLs will work.</p>
+                </div>
+                
+            </div>
+        </div>
+        
+        <!-- Status/Loader Section -->
+        <div id="status-section" class="hidden flex-col items-center justify-center space-y-2 text-center p-8">
+            <div class="loader"></div>
+            <p id="status-text" class="text-gray-600 dark:text-gray-400 font-medium">Loading audio...</p>
+        </div>
+
+        <!-- Editor Section -->
+        <div id="editor-section" class="hidden space-y-4">
+            <div id="waveform" class="w-full h-32 bg-gray-200 dark:bg-gray-700 rounded-lg"></div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                 <div class="bg-gray-100 dark:bg-gray-700 p-3 rounded-lg">
+                    <label class="text-sm font-medium text-gray-500 dark:text-gray-400">Start Time</label>
+                    <p id="start-time" class="text-lg font-mono font-semibold dark:text-white">00:00.000</p>
+                </div>
+                 <div class="bg-gray-100 dark:bg-gray-700 p-3 rounded-lg">
+                    <label class="text-sm font-medium text-gray-500 dark:text-gray-400">End Time</label>
+                    <p id="end-time" class="text-lg font-mono font-semibold dark:text-white">00:00.000</p>
+                </div>
+                 <div class="bg-gray-100 dark:bg-gray-700 p-3 rounded-lg">
+                    <label class="text-sm font-medium text-gray-500 dark:text-gray-400">Selection Duration</label>
+                    <p id="duration-time" class="text-lg font-mono font-semibold dark:text-white">00:00.000</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-3 pt-4">
+                <button id="play-pause-btn" class="control-btn">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <span>Play/Pause</span>
+                </button>
+                 <button id="play-selection-btn" class="control-btn">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 18l6-6-6-6v12zM4 6v12m16-12v12"></path></svg>
+                    <span>Play Selection</span>
+                </button>
+                 <button id="reset-btn" class="control-btn">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h5M20 20v-5h-5"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 9a9 9 0 0114.13-4.13M20 15a9 9 0 01-14.13 4.13"></path></svg>
+                    <span>Load New File</span>
+                </button>
+            </div>
+
+            <div class="pt-4 border-t border-gray-200 dark:border-gray-700">
+                <button id="download-btn" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-6 rounded-lg text-lg transition-transform transform hover:scale-105 flex items-center justify-center gap-2" disabled>
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    <span>Download Cropped MP3</span>
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <style>
+        .control-btn {
+            @apply bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg transition flex items-center justify-center gap-2 min-w-[180px];
+        }
+    </style>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM Elements ---
+            const inputSection = document.getElementById('input-section');
+            const statusSection = document.getElementById('status-section');
+            const statusText = document.getElementById('status-text');
+            const editorSection = document.getElementById('editor-section');
+            
+            const fileInput = document.getElementById('file-upload');
+            const urlInput = document.getElementById('url-input');
+            const loadUrlBtn = document.getElementById('load-url-btn');
+
+            const waveformContainer = document.getElementById('waveform');
+            const playPauseBtn = document.getElementById('play-pause-btn');
+            const playSelectionBtn = document.getElementById('play-selection-btn');
+            const resetBtn = document.getElementById('reset-btn');
+            const downloadBtn = document.getElementById('download-btn');
+
+            const startTimeEl = document.getElementById('start-time');
+            const endTimeEl = document.getElementById('end-time');
+            const durationTimeEl = document.getElementById('duration-time');
+            
+            // --- TABS ---
+            const tabs = document.querySelectorAll('.tab-button');
+            const panels = document.querySelectorAll('.panel');
+
+            tabs.forEach(tab => {
+                tab.addEventListener('click', (e) => {
+                    tabs.forEach(t => {
+                        t.classList.remove('border-blue-500', 'text-blue-600', 'dark:border-blue-500', 'dark:text-blue-400');
+                        t.classList.add('text-gray-500', 'dark:text-gray-400');
+                    });
+                    
+                    const target = e.currentTarget;
+                    target.classList.add('border-blue-500', 'text-blue-600', 'dark:border-blue-500', 'dark:text-blue-400');
+                    target.classList.remove('text-gray-500', 'dark:text-gray-400');
+                    
+                    const targetPanel = document.getElementById(`panel-${target.id.split('-')[1]}`);
+                    
+                    panels.forEach(p => p.classList.add('hidden'));
+                    if(targetPanel) targetPanel.classList.remove('hidden');
+                });
+            });
+
+
+            // --- App State ---
+            let wavesurfer = null;
+            let regionsPlugin = null;
+            let activeRegion = null;
+            let originalAudioBuffer = null;
+            let isSelectionPlaying = false; // New state variable
+
+            // --- WaveSurfer Initialization ---
+            const initWaveSurfer = () => {
+                // Destroy previous instance if it exists
+                if (wavesurfer) {
+                    wavesurfer.destroy();
+                }
+
+                // Initialize the Regions plugin
+                regionsPlugin = WaveSurfer.Regions.create({
+                    regionsMinLength: 0.1,
+                    regions: [],
+                    dragSelection: {
+                        slop: 5
+                    },
+                    color: 'rgba(59, 130, 246, 0.2)'
+                });
+
+                wavesurfer = WaveSurfer.create({
+                    container: waveformContainer,
+                    waveColor: 'rgb(200, 200, 200)',
+                    progressColor: 'rgb(100, 100, 100)',
+                    cursorColor: '#3B82F6',
+                    barWidth: 3,
+                    barRadius: 3,
+                    responsive: true,
+                    height: 128,
+                    plugins: [
+                        regionsPlugin
+                    ]
+                });
+
+                // --- WaveSurfer Event Listeners ---
+                wavesurfer.on('ready', () => {
+                    originalAudioBuffer = wavesurfer.getDecodedData();
+                    hideStatus();
+                    showEditor();
+                    // Create an initial region covering part of the audio
+                    const duration = wavesurfer.getDuration();
+                    const initialEnd = Math.min(duration, 30); // Select first 30s or less
+                    // This will trigger the 'region-created' event, which is handled below
+                    regionsPlugin.addRegion({
+                        start: 0,
+                        end: initialEnd,
+                        loop: false,
+                        color: 'rgba(59, 130, 246, 0.2)'
+                    });
+                });
+                
+                wavesurfer.on('pause', () => {
+                    // When playback pauses for any reason, reset the selection playing flag.
+                    isSelectionPlaying = false;
+                });
+
+                regionsPlugin.on('region-created', region => {
+                    // Enforce a single region by removing any others
+                    regionsPlugin.getRegions().forEach(r => {
+                        if (r.id !== region.id) {
+                            r.remove();
+                        }
+                    });
+                    
+                    activeRegion = region;
+                    updateRegionInfo();
+                    downloadBtn.disabled = false;
+                });
+
+                regionsPlugin.on('region-updated', region => {
+                    activeRegion = region;
+                    updateRegionInfo();
+                });
+
+                wavesurfer.on('error', (err) => {
+                    showStatus(`Error: ${err}`, true);
+                });
+            };
+
+            // --- UI Functions ---
+            const showStatus = (text, isError = false) => {
+                inputSection.classList.add('hidden');
+                editorSection.classList.add('hidden');
+                statusSection.classList.remove('hidden');
+                statusSection.classList.add('flex');
+                statusText.textContent = text;
+                if (isError) {
+                    statusSection.querySelector('.loader').classList.add('hidden');
+                } else {
+                    statusSection.querySelector('.loader').classList.remove('hidden');
+                }
+            };
+
+            const hideStatus = () => {
+                statusSection.classList.add('hidden');
+                statusSection.classList.remove('flex');
+            };
+
+            const showEditor = () => {
+                inputSection.classList.add('hidden');
+                editorSection.classList.remove('hidden');
+            };
+
+            const resetApp = () => {
+                if (wavesurfer) {
+                    wavesurfer.destroy();
+                    wavesurfer = null;
+                }
+                editorSection.classList.add('hidden');
+                inputSection.classList.remove('hidden');
+                downloadBtn.disabled = true;
+                activeRegion = null;
+                originalAudioBuffer = null;
+                fileInput.value = '';
+                urlInput.value = '';
+                isSelectionPlaying = false; // Reset state
+            };
+
+            // --- Audio Processing & File Handling ---
+            const loadAudio = async (source) => {
+                showStatus('Loading and decoding audio...');
+                try {
+                    initWaveSurfer();
+                    if (source instanceof File) {
+                        await wavesurfer.load(URL.createObjectURL(source));
+                    } else if (typeof source === 'string') {
+                         // Using a more reliable proxy for CORS issues
+                        const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(source)}`;
+                        const response = await fetch(proxyUrl);
+                        if (!response.ok) {
+                            throw new Error(`HTTP error! status: ${response.status}`);
+                        }
+                        const blob = await response.blob();
+                        await wavesurfer.load(URL.createObjectURL(blob));
+                    }
+                } catch (error) {
+                    console.error('Error loading audio:', error);
+                    showStatus(`Failed to load audio. It might be a network or CORS issue. Error: ${error.message}`, true);
+                    setTimeout(resetApp, 4000);
+                }
+            };
+            
+            // --- Event Listeners for Inputs ---
+            fileInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    loadAudio(file);
+                }
+            });
+
+            loadUrlBtn.addEventListener('click', () => {
+                const url = urlInput.value.trim();
+                if (url) {
+                    loadAudio(url);
+                }
+            });
+
+            // Drag and drop
+            const dropArea = document.getElementById('panel-upload');
+            dropArea.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dropArea.classList.add('bg-blue-100', 'border-blue-400');
+            });
+            dropArea.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                dropArea.classList.remove('bg-blue-100', 'border-blue-400');
+            });
+            dropArea.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropArea.classList.remove('bg-blue-100', 'border-blue-400');
+                const file = e.dataTransfer.files[0];
+                if (file && file.type === 'audio/mpeg') {
+                    loadAudio(file);
+                } else {
+                    alert('Please drop an MP3 file.');
+                }
+            });
+
+            // --- Controls Event Listeners ---
+            playPauseBtn.addEventListener('click', () => {
+                isSelectionPlaying = false; // User is now controlling the whole track
+                wavesurfer?.playPause();
+            });
+            playSelectionBtn.addEventListener('click', () => {
+                if (!activeRegion) return;
+
+                const isPlaying = wavesurfer.isPlaying();
+                // Check if the selection is currently the active thing playing
+                if (isPlaying && isSelectionPlaying) {
+                    // If it is, pause it.
+                    wavesurfer.pause();
+                } else {
+                    // If something else is playing, or nothing is playing,
+                    // play the selection.
+                    isSelectionPlaying = true;
+                    activeRegion.play();
+                }
+            });
+            resetBtn.addEventListener('click', resetApp);
+            downloadBtn.addEventListener('click', handleDownload);
+
+
+            // --- Helper Functions ---
+            const formatTime = (seconds) => {
+                const date = new Date(0);
+                date.setSeconds(seconds || 0);
+                return date.toISOString().substr(14, 9);
+            };
+
+            const updateRegionInfo = () => {
+                if (activeRegion) {
+                    startTimeEl.textContent = formatTime(activeRegion.start);
+                    endTimeEl.textContent = formatTime(activeRegion.end);
+                    durationTimeEl.textContent = formatTime(activeRegion.end - activeRegion.start);
+                }
+            };
+            
+            // --- Core Download and Encoding Logic ---
+            async function handleDownload() {
+                if (!activeRegion || !originalAudioBuffer) return;
+                
+                showStatus('Cropping and encoding MP3...');
+
+                try {
+                    const start = activeRegion.start;
+                    const end = activeRegion.end;
+                    const sampleRate = originalAudioBuffer.sampleRate;
+                    const channels = originalAudioBuffer.numberOfChannels;
+
+                    // 1. Get the cropped segment from the original AudioBuffer
+                    const startOffset = Math.floor(start * sampleRate);
+                    const endOffset = Math.floor(end * sampleRate);
+                    const frameCount = endOffset - startOffset;
+                    
+                    if (frameCount <= 0) {
+                        throw new Error("Invalid selection. Duration is zero.");
+                    }
+
+                    const croppedBuffer = new AudioContext().createBuffer(
+                        channels,
+                        frameCount,
+                        sampleRate
+                    );
+                    
+                    for (let i = 0; i < channels; i++) {
+                        const originalChannelData = originalAudioBuffer.getChannelData(i);
+                        const croppedChannelData = croppedBuffer.getChannelData(i);
+                        croppedChannelData.set(originalChannelData.subarray(startOffset, endOffset));
+                    }
+
+                    // 2. Encode the cropped buffer to MP3 using lamejs
+                    const mp3Data = [];
+                    const selectedBitrate = 320;
+                    const mp3encoder = new lamejs.Mp3Encoder(channels, sampleRate, selectedBitrate);
+                    const maxSamples = 1152; // Max samples per LAME frame
+
+                    const leftChannel = croppedBuffer.getChannelData(0);
+                    // For mono, we'll use the same channel data for the right channel
+                    const rightChannel = channels > 1 ? croppedBuffer.getChannelData(1) : leftChannel; 
+                    
+                    const leftInt16 = new Int16Array(frameCount);
+                    const rightInt16 = new Int16Array(frameCount);
+
+                    // Convert Float32 data to Int16
+                    for (let i = 0; i < frameCount; i++) {
+                        leftInt16[i] = leftChannel[i] * 32767;
+                        rightInt16[i] = rightChannel[i] * 32767;
+                    }
+
+                    let offset = 0;
+                    while (offset < frameCount) {
+                        const remaining = frameCount - offset;
+                        const samplesToProcess = Math.min(remaining, maxSamples);
+                        
+                        const leftChunk = leftInt16.subarray(offset, offset + samplesToProcess);
+                        const rightChunk = rightInt16.subarray(offset, offset + samplesToProcess);
+
+                        let mp3buf;
+                        if (channels === 1) {
+                            mp3buf = mp3encoder.encodeBuffer(leftChunk);
+                        } else {
+                            mp3buf = mp3encoder.encodeBuffer(leftChunk, rightChunk);
+                        }
+                        
+                        if (mp3buf.length > 0) {
+                            mp3Data.push(new Int8Array(mp3buf));
+                        }
+                        offset += samplesToProcess;
+                    }
+
+                    const endOfStream = mp3encoder.flush();
+                    if (endOfStream.length > 0) {
+                        mp3Data.push(new Int8Array(endOfStream));
+                    }
+
+                    // 3. Create a Blob and trigger download
+                    const blob = new Blob(mp3Data, { type: 'audio/mp3' });
+                    const url = URL.createObjectURL(blob);
+
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `cut-audio_${Date.now()}.mp3`;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    
+                    hideStatus();
+                    showEditor();
+
+                } catch (error) {
+                    console.error('Error during download process:', error);
+                    showStatus(`Error creating MP3: ${error.message}`, true);
+                    setTimeout(() => {
+                        hideStatus();
+                        showEditor();
+                    }, 4000);
+                }
+            }
+
+            // --- Theme Switcher Logic ---
+            const themeToggleBtn = document.getElementById('theme-toggle-btn');
+            const darkIcon = document.getElementById('theme-toggle-dark-icon');
+            const lightIcon = document.getElementById('theme-toggle-light-icon');
+            const docElement = document.documentElement;
+
+            const applyTheme = (theme) => {
+                if (theme === 'dark') {
+                    docElement.classList.add('dark');
+                    darkIcon.classList.remove('hidden');
+                    lightIcon.classList.add('hidden');
+                } else {
+                    docElement.classList.remove('dark');
+                    darkIcon.classList.add('hidden');
+                    lightIcon.classList.remove('hidden');
+                }
+            };
+
+            const toggleTheme = () => {
+                const currentTheme = localStorage.getItem('theme') || (docElement.classList.contains('dark') ? 'dark' : 'light');
+                const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+                localStorage.setItem('theme', newTheme);
+                applyTheme(newTheme);
+            };
+
+            themeToggleBtn.addEventListener('click', toggleTheme);
+
+            // Set initial theme on page load
+            const storedTheme = localStorage.getItem('theme');
+            const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const initialTheme = storedTheme ? storedTheme : (systemPrefersDark ? 'dark' : 'light');
+            applyTheme(initialTheme);
+        });
+    </script>
+</body>
+</html>
+
+
+
